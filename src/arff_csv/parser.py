@@ -69,7 +69,11 @@ class Attribute:
 
     def is_numeric(self) -> bool:
         """Check if the attribute is numeric."""
-        return self.type in (AttributeType.NUMERIC, AttributeType.REAL, AttributeType.INTEGER)
+        return self.type in (
+            AttributeType.NUMERIC,
+            AttributeType.REAL,
+            AttributeType.INTEGER,
+        )
 
 
 @dataclass
@@ -101,7 +105,15 @@ class ArffData:
 
     def get_nominal_attributes(self) -> list[str]:
         """Get list of nominal attribute names."""
-        return [attr.name for attr in self.attributes if attr.type == AttributeType.NOMINAL]
+        return [
+            attr.name for attr in self.attributes if attr.type == AttributeType.NOMINAL
+        ]
+
+    def get_date_attributes(self) -> list[str]:
+        """Get list of date attribute names."""
+        return [
+            attr.name for attr in self.attributes if attr.type == AttributeType.DATE
+        ]
 
 
 class ArffParser:
@@ -121,7 +133,7 @@ class ArffParser:
     _RELATION_PATTERN = re.compile(r"^@relation\s+(.+)$", re.IGNORECASE)
     _ATTRIBUTE_PATTERN = re.compile(r"^@attribute\s+(.+)$", re.IGNORECASE)
     _DATA_PATTERN = re.compile(r"^@data\s*$", re.IGNORECASE)
-    _COMMENT_PATTERN = re.compile(r"^%(.*)$")
+    _COMMENT_PATTERN = re.compile(r"%(.*)$")
 
     # Pattern for quoted strings
     _QUOTED_STRING = re.compile(r'^["\'](.+)["\']$')
@@ -202,11 +214,39 @@ class ArffParser:
             if not line:
                 continue
 
-            # Handle comments
-            comment_match = self._COMMENT_PATTERN.match(line)
-            if comment_match:
-                comments.append(comment_match.group(1).strip())
-                continue
+            # Handle comments (both full-line and inline)
+            if "%" in line:
+                # Check if the line starts with a comment
+                comment_match = self._COMMENT_PATTERN.match(line)
+                if comment_match:
+                    # Full-line comment
+                    comments.append(comment_match.group(1).strip())
+                    continue
+                else:
+                    # Inline comment - strip it from the line
+                    # Find % that's not inside quotes
+                    comment_pos = -1
+                    in_quotes = False
+                    quote_char = None
+
+                    for i, char in enumerate(line):
+                        if char in ('"', "'") and not in_quotes:
+                            in_quotes = True
+                            quote_char = char
+                        elif char == quote_char and in_quotes:
+                            in_quotes = False
+                            quote_char = None
+                        elif char == "%" and not in_quotes:
+                            comment_pos = i
+                            break
+
+                    if comment_pos > 0:
+                        comment_text = line[comment_pos + 1 :].strip()
+                        if comment_text:
+                            comments.append(comment_text)
+                        line = line[:comment_pos].strip()
+                        if not line:
+                            continue
 
             # Parse based on current section
             if in_data_section:
@@ -318,14 +358,18 @@ class ArffParser:
             date_format = None
             if len(type_def) > 4:
                 date_format = self._clean_string(type_def[4:].strip())
-            return Attribute(name=name, type=AttributeType.DATE, date_format=date_format)
+            return Attribute(
+                name=name, type=AttributeType.DATE, date_format=date_format
+            )
 
         # Check for nominal type
         nominal_match = self._NOMINAL_PATTERN.match(type_def)
         if nominal_match:
             values_str = nominal_match.group(1)
             values = self._parse_nominal_values(values_str)
-            return Attribute(name=name, type=AttributeType.NOMINAL, nominal_values=values)
+            return Attribute(
+                name=name, type=AttributeType.NOMINAL, nominal_values=values
+            )
 
         raise ArffParseError(
             f"Unknown attribute type: {type_def}",
@@ -365,7 +409,9 @@ class ArffParser:
 
         return values
 
-    def _parse_data_row(self, line: str, num_attributes: int, line_number: int) -> list[str]:
+    def _parse_data_row(
+        self, line: str, num_attributes: int, line_number: int
+    ) -> list[str]:
         """Parse a data row.
 
         Handles:
@@ -422,7 +468,9 @@ class ArffParser:
 
         return values
 
-    def _parse_sparse_row(self, line: str, num_attributes: int, line_number: int) -> list[str]:
+    def _parse_sparse_row(
+        self, line: str, num_attributes: int, line_number: int
+    ) -> list[str]:
         """Parse a sparse format data row.
 
         Sparse format: {index value, index value, ...}
@@ -513,7 +561,9 @@ class ArffParser:
                 if attr.nominal_values:
                     # Ensure data values are strings to match category strings
                     # This handles cases where numeric-looking values need to match
-                    df[col] = df[col].apply(lambda x: str(x).strip() if pd.notna(x) else x)
+                    df[col] = df[col].apply(
+                        lambda x: str(x).strip() if pd.notna(x) else x
+                    )
                     df[col] = pd.Categorical(
                         df[col],
                         categories=attr.nominal_values,

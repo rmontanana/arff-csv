@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-01-08
+
+### Added
+
+- Enhanced comment handling in ARFF files:
+  - Support for inline comments after data entries
+  - Preservation of comments during read-write cycles
+  - Support for the `%` character in string attributes inside quotes
+
 ## [1.0.0] - 2025-11-26
 
 ### Added

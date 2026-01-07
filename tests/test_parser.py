@@ -41,7 +41,13 @@ class TestArffParser:
         arff_data = parser.parse_string(sample_arff_content)
 
         attr_names = arff_data.get_attribute_names()
-        assert attr_names == ["sepallength", "sepalwidth", "petallength", "petalwidth", "class"]
+        assert attr_names == [
+            "sepallength",
+            "sepalwidth",
+            "petallength",
+            "petalwidth",
+            "class",
+        ]
 
         # Check numeric attributes
         numeric_attrs = arff_data.get_numeric_attributes()
@@ -58,7 +64,11 @@ class TestArffParser:
 
         class_attr = arff_data.attributes[-1]
         assert class_attr.type == AttributeType.NOMINAL
-        assert class_attr.nominal_values == ["Iris-setosa", "Iris-versicolor", "Iris-virginica"]
+        assert class_attr.nominal_values == [
+            "Iris-setosa",
+            "Iris-versicolor",
+            "Iris-virginica",
+        ]
 
     def test_parse_data_values(self, sample_arff_content: str) -> None:
         """Test that data values are correctly parsed."""
@@ -318,3 +328,76 @@ class TestArffData:
 
         nominal = arff_data.get_nominal_attributes()
         assert nominal == ["class"]
+
+    def test_parse_attribute_with_comment(self) -> None:
+        """Test parsing an attribute definition with a comment in the middle of the line."""
+        arff_content = """
+@RELATION test_relation
+
+@ATTRIBUTE sepallength NUMERIC % This is a comment in the middle of the line
+@ATTRIBUTE class {Iris-setosa, Iris-versicolor, Iris-virginica}
+
+@DATA
+5.1,Iris-setosa
+7.0,Iris-versicolor
+"""
+
+        parser = ArffParser()
+        arff_data = parser.parse_string(arff_content)
+
+        # Verify that the attribute was parsed correctly
+        assert len(arff_data.attributes) == 2
+        assert arff_data.attributes[0].name == "sepallength"
+        assert arff_data.attributes[0].type == AttributeType.NUMERIC
+        assert arff_data.attributes[1].name == "class"
+        assert arff_data.attributes[1].type == AttributeType.NOMINAL
+        assert arff_data.attributes[1].nominal_values == [
+            "Iris-setosa",
+            "Iris-versicolor",
+            "Iris-virginica",
+        ]
+
+        # Verify that the comment was not included in the attribute name or type
+        assert "comment" not in arff_data.attributes[0].name
+        assert "comment" not in str(arff_data.attributes[0].type)
+
+    def test_parse_percent_in_quoted_strings(self) -> None:
+        """Test that % inside quoted strings is not treated as a comment."""
+        arff_content = """
+@RELATION test_relation
+
+@ATTRIBUTE 'accuracy%' NUMERIC
+@ATTRIBUTE description STRING
+@ATTRIBUTE score {low, medium, "100%", high}
+@ATTRIBUTE "success%" REAL % This is a comment
+
+@DATA
+5.1,"This is 100% correct","100%",7.5
+"""
+
+        parser = ArffParser()
+        arff_data = parser.parse_string(arff_content)
+
+        # Verify that attribute names with % are parsed correctly
+        assert len(arff_data.attributes) == 4
+        assert arff_data.attributes[0].name == "accuracy%"
+        assert arff_data.attributes[0].type == AttributeType.NUMERIC
+
+        assert arff_data.attributes[1].name == "description"
+        assert arff_data.attributes[1].type == AttributeType.STRING
+
+        # Verify that % inside nominal values is preserved
+        assert arff_data.attributes[2].name == "score"
+        assert arff_data.attributes[2].type == AttributeType.NOMINAL
+        assert "100%" in arff_data.attributes[2].nominal_values
+
+        assert arff_data.attributes[3].name == "success%"
+        assert arff_data.attributes[3].type == AttributeType.NUMERIC
+
+        # Verify that comment was captured
+        assert any("This is a comment" in comment for comment in arff_data.comments)
+
+        # Verify that data with % in quoted string is parsed correctly
+        assert len(arff_data.data) == 1
+        assert arff_data.data.iloc[0]["description"] == "This is 100% correct"
+        assert arff_data.data.iloc[0]["score"] == "100%"
